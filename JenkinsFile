@@ -29,7 +29,7 @@ pipeline {
 
         stage('Finish') {
             steps {
-                echo 'CI pipeline completed!'
+                echo 'CI pipeline version 2!'
             }
         }
     }
