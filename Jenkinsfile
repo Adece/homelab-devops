@@ -5,41 +5,48 @@ pipeline {
     stages {
         stage('Checkout') {
             steps {
-                echo 'Repository downloaded from GitHub'
+                echo 'Source code downloaded'
                 sh 'git log -1 --oneline'
             }
         }
 
-        stage('Validate files') {
+        stage('Validate') {
             steps {
                 sh 'test -f Dockerfile'
-                sh 'test -f compose.yaml'
                 sh 'test -f app/main.py'
-                sh 'test -f app/requirements.txt'
+                sh 'test -f app/test_main.py'
             }
         }
 
-        stage('System Info') {
+        stage('Install dependencies') {
             steps {
-                sh 'whoami'
-                sh 'hostname'
-                sh 'pwd'
+                sh '''
+                    python3 -m venv .venv
+                    . .venv/bin/activate
+
+                    python -m pip install \
+                      -r app/requirements.txt
+                '''
             }
         }
 
-        stage('Finish') {
+        stage('Unit Tests') {
             steps {
-                echo 'CI pipeline version 2!'
+                sh '''
+                    . .venv/bin/activate
+                    python -m pytest -q app/
+                '''
             }
         }
     }
 
     post {
         success {
-            echo 'BUILD SUCCESSFUL'
+            echo 'All tests passed!'
         }
+
         failure {
-            echo 'BUILD FAILED'
+            echo 'Tests failed. Pipeline stopped.'
         }
     }
 }
