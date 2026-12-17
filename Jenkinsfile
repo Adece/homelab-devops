@@ -1,20 +1,29 @@
-
 pipeline {
     agent any
 
+    options {
+        disableConcurrentBuilds()
+        timestamps()
+    }
+
     stages {
+
         stage('Checkout') {
             steps {
-                echo 'Source code downloaded'
+                echo 'Checking repository...'
                 sh 'git log -1 --oneline'
             }
         }
 
         stage('Validate') {
             steps {
-                sh 'test -f Dockerfile'
-                sh 'test -f app/main.py'
-                sh 'test -f app/test_main.py'
+                sh '''
+                    test -f Dockerfile
+                    test -f compose.yaml
+                    test -f app/main.py
+                    test -f app/test_main.py
+                    test -f scripts/deploy.sh
+                '''
             }
         }
 
@@ -22,6 +31,7 @@ pipeline {
             steps {
                 sh '''
                     python3 -m venv .venv
+
                     . .venv/bin/activate
 
                     python -m pip install \
@@ -34,20 +44,50 @@ pipeline {
             steps {
                 sh '''
                     . .venv/bin/activate
+
                     python -m pytest -q app/
                 '''
+            }
+        }
+
+        stage('Deploy') {
+            steps {
+                echo 'Starting deployment via SSH...'
+
+                sshagent(credentials: ['homelab-deploy-ssh']) {
+                    sh '''
+                        ssh -o BatchMode=yes \
+                            -o StrictHostKeyChecking=yes \
+                            greg@192.168.1.250 \
+                            'cd /home/greg/homelab-devops && git pull --ff-only origin main && bash scripts/deploy.sh'
+                    '''
+                }
+            }
+        }
+
+        stage('Verify') {
+            steps {
+                echo 'Checking deployed FastAPI...'
+
+                sshagent(credentials: ['homelab-deploy-ssh']) {
+                    sh '''
+                        ssh -o BatchMode=yes \
+                            -o StrictHostKeyChecking=yes \
+                            greg@192.168.1.250 \
+                            'curl --fail --silent --show-error http://192.168.1.250:8000/health'
+                    '''
+                }
             }
         }
     }
 
     post {
         success {
-            echo 'All tests passed!'
+            echo 'CI/CD PIPELINE SUCCESSFUL!'
         }
 
         failure {
-            echo 'Tests failed. Pipeline stopped.'
+            echo 'CI/CD PIPELINE FAILED!'
         }
     }
 }
-
